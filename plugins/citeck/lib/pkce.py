@@ -274,7 +274,7 @@ def _authorize_once(token_endpoint, auth_endpoint, client_id, timeout, scope):
     """Single PKCE flow attempt.
 
     1. Start local callback server
-    2. Open browser to Keycloak login
+    2. Show the login link and optionally open a browser
     3. Wait for callback with auth code
     4. Exchange code for tokens
     """
@@ -299,10 +299,12 @@ def _authorize_once(token_endpoint, auth_endpoint, client_id, timeout, scope):
         else:
             print(f"\nOpen this URL in your browser to log in:\n\n  {login_url}\n",
                   file=sys.stderr, flush=True)
-        try:
-            webbrowser.open(auth_url)
-        except Exception:
-            pass  # Browser open is best-effort; URL is printed above
+            # In JSON progress mode the client shows the link for the host browser.
+            # A guest text-mode browser could pollute the script's JSON stdout.
+            try:
+                webbrowser.open(auth_url)
+            except Exception:
+                pass  # Browser open is best-effort; URL is printed above
 
         result = server.wait_for_callback(timeout)
     finally:

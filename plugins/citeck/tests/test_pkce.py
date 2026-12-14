@@ -313,7 +313,7 @@ class TestAuthorize(unittest.TestCase):
     @patch("lib.pkce._exchange_code", return_value={"access_token": "synthetic"})
     @patch("lib.pkce.webbrowser.open")
     @patch("lib.pkce.CallbackServer")
-    def test_progress_displays_short_link_not_oauth_parameters(self, mock_server, mock_browser, mock_exchange):
+    def test_progress_displays_short_link_without_opening_browser(self, mock_server, mock_browser, mock_exchange):
         server = mock_server.return_value
         server.port = 19433
         server.set_authorization_url.return_value = "http://127.0.0.1:19433/login/synthetic"
@@ -321,13 +321,15 @@ class TestAuthorize(unittest.TestCase):
         import io
         output = io.StringIO()
         with patch("lib.pkce.generate_state", return_value="expected"), patch("sys.stderr", output):
-            authorize(TOKEN_ENDPOINT, AUTH_ENDPOINT, "citeck-ai-agent")
+            tokens = authorize(TOKEN_ENDPOINT, AUTH_ENDPOINT, "citeck-ai-agent")
         event = json.loads(output.getvalue())
         self.assertEqual(event, {"event": "authorization_url", "url": server.set_authorization_url.return_value})
         target = server.set_authorization_url.call_args.args[0]
         self.assertIn("code_challenge=", target)
         self.assertNotIn("code_challenge", output.getvalue())
-        mock_browser.assert_called_once_with(target)
+        mock_browser.assert_not_called()
+        server.wait_for_callback.assert_called_once()
+        self.assertEqual(tokens, {"access_token": "synthetic"})
 
     @patch.dict(os.environ, {"CITECK_PKCE_CALLBACK_HOST": "0.0.0.0",
                              "CITECK_PKCE_CALLBACK_PORT": "19433"})
