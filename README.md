@@ -47,6 +47,16 @@ Run `/citeck:citeck-actuator` (or ask about a stand/service) to inspect microser
 - **Logs & runtime log levels**: tail and stack-trace-aware grep on `/actuator/logfile` (via HTTP `Range`), inspect loggers, and temporarily adjust log levels (with explicit confirmation and reset reminder)
 - **Configuration & internals**: query `/env` and `/configprops` (showing non-sensitive values on `ecos-webapp-lib-spring` >= 3.40.2 while keeping secrets masked), plus `caches`, `scheduledtasks`, `mappings`, and `conditions`
 
+> **Prerequisites on the target stand:**
+> - **Permissions**: Actuator endpoints require `ADMIN` or `SYSTEM` authority.
+> - **Reading logs (`actuator_logfile`)**: target Spring microservices must have the **`admin_logs`** Spring profile enabled (`SPRING_PROFILES_ACTIVE`), otherwise `/actuator/logfile` returns HTTP `404`. This profile activates `bootstrap-admin_logs.yml` (`/management/logfile`) and the bounded rolling file appender in `logback-base.xml` (`5 MB` per file, `20 MB` total). In Helm `values.yaml`:
+>   ```yaml
+>   EcosModelApp:
+>     environments:
+>       profilesActive: 'prod,admin_logs'
+>   ```
+> - **Non-sensitive `/env` & `/configprops` values**: requires `ecos-webapp-lib-spring >= 3.40.2`; older services mask all values as `******`.
+
 ## Installation
 
 ### Prerequisites

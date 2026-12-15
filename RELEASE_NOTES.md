@@ -16,8 +16,11 @@ Spring Boot Admin (`/gateway/eapps/admin`) с адресацией конкре�
   метрики ECOS), а также поиск и точечный запрос отдельных Micrometer-метрик с фильтрацией по тегам
 - **`actuator_logfile`** — чтение хвоста `/actuator/logfile` через HTTP `Range` без выгрузки
   крупных файлов целиком, очистка ANSI-последовательностей Logback и фильтрация `grep` с
-  сохранением полных Java stack traces. При отсутствии профиля `admin_logs` возвращается понятная
-  подсказка по включению
+  сохранением полных Java stack traces. **Требование к стенду**: на нужных Spring-микросервисах
+  должен быть включён профиль `admin_logs` (`SPRING_PROFILES_ACTIVE`, в Helm `values.yaml` —
+  `environments.profilesActive: 'prod,admin_logs'`), иначе `/actuator/logfile` возвращает `404`
+  с подсказкой по включению (профиль включает файловый rolling appender в `logback-base.xml` с
+  лимитом 5 МБ на файл / 20 МБ всего и endpoint `/management/logfile`)
 - **`actuator_loggers` и `actuator_set_logger`** — просмотр текущих уровней логирования (в том
   числе только явно переопределённых) и изменение или сброс (`RESET`) уровня логирования в
   рантайме на одном или всех инстансах сервиса
