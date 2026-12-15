@@ -55,6 +55,18 @@ from lib.rag_api import (
     DEFAULT_TOP_K as RAG_DEFAULT_TOP_K,
     DEFAULT_THRESHOLD as RAG_DEFAULT_THRESHOLD,
 )
+from lib.actuator_api import (
+    ActuatorApiError,
+    list_applications as lib_actuator_list_apps,
+    get_health as lib_actuator_health,
+    get_metrics as lib_actuator_metrics,
+    get_env as lib_actuator_env,
+    get_logfile as lib_actuator_logfile,
+    get_loggers as lib_actuator_loggers,
+    set_logger_level as lib_actuator_set_logger,
+    get_threaddump as lib_actuator_threaddump,
+    inspect_endpoint as lib_actuator_inspect,
+)
 
 
 def _cleanup_old_downloads(max_age_days: int = 7) -> None:
@@ -2680,6 +2692,312 @@ def download_attachment(
         return {"ok": False, "error": f"Connection error: {e}"}
     except Exception as e:
         return {"ok": False, "error": f"Unexpected error: {e}"}
+
+
+def _call_actuator(fn, **kwargs) -> dict:
+    """Invoke a lib.actuator_api function and wrap exceptions into MCP error payloads."""
+    try:
+        result = fn(config_dir=_get_config_dir(), **kwargs)
+        return {"ok": True, **result}
+    except (ValueError, ConfigError, ActuatorApiError) as e:
+        return {"ok": False, "error": str(e)}
+    except Exception as e:
+        return {"ok": False, "error": f"Unexpected error: {e}"}
+
+
+@mcp.tool
+def actuator_list_apps(
+    profile: str | None = None,
+) -> dict:
+    """List all Citeck microservices registered in Spring Boot Admin (/gateway/eapps/admin/applications).
+
+    Returns each application's name, status, build version, replica instances (with
+    instance_id, managementUrl, available actuator endpoints, and whether logfile is enabled).
+    Requires ADMIN or SYSTEM authority on the target server.
+
+    Args:
+        profile: Target Citeck profile (defaults to active profile). Pass explicitly when
+                 targeting a specific stand (e.g. "unirus-dev2").
+    """
+    return _call_actuator(lib_actuator_list_apps, profile=profile)
+
+
+@mcp.tool
+def actuator_health(
+    service: str | None = None,
+    instance_id: str | None = None,
+    profile: str | None = None,
+) -> dict:
+    """Check health and build/git info for a Citeck microservice, or summarize the whole stand.
+
+    When both service and instance_id are omitted, returns a stand-wide overview of all
+    applications from Spring Boot Admin (status, version, instance count, logfile availability).
+    When service or instance_id is provided, queries /actuator/health (including 503 DOWN
+    details) and /actuator/info (git commit, branch, build version/time).
+
+    Args:
+        service: Service name as registered in Spring Boot Admin (e.g. "emodel", "eproc",
+                 "citeck-uni", "gateway"). Omit for a stand-wide overview.
+        instance_id: Optional specific SBA instance ID (useful for multi-replica services).
+        profile: Target Citeck profile (defaults to active profile).
+    """
+    return _call_actuator(
+        lib_actuator_health,
+        service=service,
+        instance_id=instance_id,
+        profile=profile,
+    )
+
+
+@mcp.tool
+def actuator_metrics(
+    service: str | None = None,
+    metric_name: str | None = None,
+    tag: str | None = None,
+    search: str | None = None,
+    instance_id: str | None = None,
+    profile: str | None = None,
+) -> dict:
+    """Inspect service load, JVM/CPU/DB-pool metrics, or query a specific Micrometer metric.
+
+    Three modes:
+    - Snapshot (default, metric_name omitted and search omitted): returns a curated load
+      snapshot (uptime, CPU %, heap/non-heap MB & %, GC pauses, live/peak threads,
+      http.server.requests, HikariCP DB pool, disk free, and ECOS metrics).
+    - List/search (metric_name="list" or search provided without metric_name): lists
+      available metric names matching search.
+    - Single metric (metric_name provided, e.g. "jvm.memory.used" or "http.server.requests"):
+      queries /actuator/metrics/{metric_name} with optional tag filter.
+
+    Args:
+        service: Service name (e.g. "emodel", "eproc", "citeck-uni").
+        metric_name: Specific metric name, "list" to list metric names, or omit for load snapshot.
+        tag: Optional tag filter for a single metric, e.g. "area:heap" or "uri:/api/records/query,status:500".
+        search: Optional substring/regex filter when listing available metric names.
+        instance_id: Optional specific SBA instance ID.
+        profile: Target Citeck profile (defaults to active profile).
+    """
+    return _call_actuator(
+        lib_actuator_metrics,
+        service=service,
+        metric_name=metric_name,
+        tag=tag,
+        search=search,
+        instance_id=instance_id,
+        profile=profile,
+    )
+
+
+@mcp.tool
+def actuator_env(
+    service: str | None = None,
+    property_name: str | None = None,
+    search: str | None = None,
+    source: str = "env",
+    max_results: int = 150,
+    instance_id: str | None = None,
+    profile: str | None = None,
+) -> dict:
+    """Read Spring Boot /actuator/env or /actuator/configprops for a Citeck microservice.
+
+    Services built with ecos-webapp-lib-spring >= 3.40.2 (COREDEV-797) return real values for
+    non-sensitive properties while masking secrets ('******') via EcosActuatorSanitizingFunction.
+    Older services mask all values and this tool flags that automatically.
+
+    Args:
+        service: Service name (e.g. "citeck-uni", "emodel").
+        property_name: Exact property key for /env/{key} (e.g. "spring.profiles.active") or
+                       prefix for /configprops/{prefix} (e.g. "ecos.webapp").
+        search: Substring or regex filter across property keys / configprops beans.
+        source: "env" (default) or "configprops".
+        max_results: Maximum matched properties or beans to return (default 150).
+        instance_id: Optional specific SBA instance ID.
+        profile: Target Citeck profile (defaults to active profile).
+    """
+    return _call_actuator(
+        lib_actuator_env,
+        service=service,
+        property_name=property_name,
+        search=search,
+        source=source,
+        max_results=max_results,
+        instance_id=instance_id,
+        profile=profile,
+    )
+
+
+@mcp.tool
+def actuator_logfile(
+    service: str | None = None,
+    tail_kb: int = 64,
+    grep: str | None = None,
+    max_lines: int = 200,
+    instance_id: str | None = None,
+    profile: str | None = None,
+) -> dict:
+    """Read the tail of /actuator/logfile for a Citeck microservice via HTTP Range requests.
+
+    Requires the 'admin_logs' Spring profile (which configures ${java.io.tmpdir}/spring.log
+    and enables management.endpoint.logfile.enabled=true). Supports stack-trace-aware grep
+    so matching an ERROR or exception keeps its full stack trace attached.
+
+    Args:
+        service: Service name (e.g. "emodel", "citeck-uni").
+        tail_kb: Tail size in KiB to fetch from the end of the log (default 64, max 1024).
+        grep: Optional case-insensitive regex/substring to filter log entries (keeps stack traces).
+        max_lines: Maximum lines to return from the tail of matching output (default 200, max 1000).
+        instance_id: Optional specific SBA instance ID (recommended when service has >1 replica).
+        profile: Target Citeck profile (defaults to active profile).
+    """
+    return _call_actuator(
+        lib_actuator_logfile,
+        service=service,
+        tail_kb=tail_kb,
+        grep=grep,
+        max_lines=max_lines,
+        instance_id=instance_id,
+        profile=profile,
+    )
+
+
+@mcp.tool
+def actuator_loggers(
+    service: str | None = None,
+    logger_name: str | None = None,
+    search: str | None = None,
+    only_configured: bool = False,
+    max_results: int = 200,
+    instance_id: str | None = None,
+    profile: str | None = None,
+) -> dict:
+    """Read current logger levels from /actuator/loggers for a Citeck microservice.
+
+    Args:
+        service: Service name (e.g. "emodel", "eproc", "citeck-uni").
+        logger_name: Optional exact logger name (e.g. "ROOT", "ru.citeck.ecos.model").
+        search: Optional case-insensitive substring/regex filter on logger names.
+        only_configured: If true, return only loggers with an explicit configuredLevel.
+        max_results: Maximum loggers to return (default 200, max 500).
+        instance_id: Optional specific SBA instance ID.
+        profile: Target Citeck profile (defaults to active profile).
+    """
+    return _call_actuator(
+        lib_actuator_loggers,
+        service=service,
+        logger_name=logger_name,
+        search=search,
+        only_configured=only_configured,
+        max_results=max_results,
+        instance_id=instance_id,
+        profile=profile,
+    )
+
+
+@mcp.tool
+def actuator_set_logger(
+    logger_name: str,
+    level: str | None = None,
+    service: str | None = None,
+    instance_id: str | None = None,
+    all_instances: bool = False,
+    profile: str | None = None,
+) -> dict:
+    """Change or reset a runtime log level via POST /actuator/loggers/{logger_name}.
+
+    This mutates runtime logging on the target server. On non-local environments, confirm
+    with the user before raising log levels to DEBUG/TRACE, and reset back afterwards.
+
+    Args:
+        logger_name: Logger name (e.g. "ru.citeck.ecos.model", "ROOT").
+        level: New level: "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF", or
+               "RESET" / None to clear configuredLevel and inherit from parent.
+        service: Service name (e.g. "emodel", "citeck-uni").
+        instance_id: Optional specific SBA instance ID.
+        all_instances: If true, apply the level change to all instances of service in SBA.
+        profile: Target Citeck profile (defaults to active profile).
+    """
+    return _call_actuator(
+        lib_actuator_set_logger,
+        service=service,
+        logger_name=logger_name,
+        level=level,
+        instance_id=instance_id,
+        all_instances=all_instances,
+        profile=profile,
+    )
+
+
+@mcp.tool
+def actuator_threaddump(
+    service: str | None = None,
+    state: str | None = None,
+    search: str | None = None,
+    max_threads: int = 30,
+    max_frames: int = 25,
+    instance_id: str | None = None,
+    profile: str | None = None,
+) -> dict:
+    """Summarize JVM thread dump from /actuator/threaddump, highlighting BLOCKED threads and deadlocks.
+
+    Returns thread counts by state, detected lock cycles (deadlocks), and prioritized
+    compact stack traces (BLOCKED first, then RUNNABLE with ru.citeck frames).
+
+    Args:
+        service: Service name (e.g. "emodel", "eproc").
+        state: Optional thread state filter: "BLOCKED", "RUNNABLE", "WAITING", "TIMED_WAITING".
+        search: Optional case-insensitive regex/substring matching thread name, lock name, or stack frame.
+        max_threads: Maximum threads to include with stack traces (default 30, max 100).
+        max_frames: Maximum stack frames per thread (default 25, max 100).
+        instance_id: Optional specific SBA instance ID.
+        profile: Target Citeck profile (defaults to active profile).
+    """
+    return _call_actuator(
+        lib_actuator_threaddump,
+        service=service,
+        state=state,
+        search=search,
+        max_threads=max_threads,
+        max_frames=max_frames,
+        instance_id=instance_id,
+        profile=profile,
+    )
+
+
+@mcp.tool
+def actuator_inspect(
+    endpoint: str,
+    service: str | None = None,
+    search: str | None = None,
+    max_items: int = 100,
+    instance_id: str | None = None,
+    profile: str | None = None,
+) -> dict:
+    """Inspect additional read-only Spring Boot Actuator endpoints with filtering and size caps.
+
+    Supported endpoints:
+    - "caches": cache managers and registered cache names
+    - "scheduledtasks": cron, fixedDelay, fixedRate, and custom scheduled jobs
+    - "mappings": HTTP request mappings (URL patterns, HTTP methods, controller handlers)
+    - "conditions": Spring Boot auto-configuration positive and negative condition matches
+    - "jhi-metrics": JHipster/Dropwizard metrics summary
+
+    Args:
+        endpoint: One of "caches", "scheduledtasks", "mappings", "conditions", "jhi-metrics".
+        service: Service name (e.g. "emodel", "citeck-uni", "gateway").
+        search: Optional case-insensitive regex/substring filter.
+        max_items: Maximum items to return (default 100, max 300).
+        instance_id: Optional specific SBA instance ID.
+        profile: Target Citeck profile (defaults to active profile).
+    """
+    return _call_actuator(
+        lib_actuator_inspect,
+        service=service,
+        endpoint=endpoint,
+        search=search,
+        max_items=max_items,
+        instance_id=instance_id,
+        profile=profile,
+    )
 
 
 if __name__ == "__main__":

@@ -37,11 +37,15 @@ MCP Server (FastMCP, persistent process)
       preview_comment, add_comment, query_sprints,
       query_components, query_tags, query_releases, query_comments,
       download_attachment, search_docs,
-      bpmn_validate, bpmn_layout, deploy_app (application generation, stage-1 prototype)
+      bpmn_validate, bpmn_layout, deploy_app (application generation, stage-1 prototype),
+      actuator_list_apps, actuator_health, actuator_metrics, actuator_env,
+      actuator_logfile, actuator_loggers, actuator_set_logger,
+      actuator_threaddump, actuator_inspect
   └── imports shared modules from lib/
 Skills (user-invocable via /citeck:<name>)
   └── citeck-auth: PKCE browser flow (runs Python scripts)
   └── citeck-ask-docs: RAG search over citeck-docs (uses MCP search_docs)
+  └── citeck-actuator: Spring Boot Admin & Actuator diagnostics (health, metrics, logs, loggers, env, threaddump)
   └── citeck-changes-to-task: workflow orchestration (uses MCP tools)
   └── citeck-changes-to-task-md: generates task.md from git changes
   └── citeck-test-feature: feature acceptance testing (MCP + browser tools + HTTP)
@@ -63,6 +67,7 @@ Started via `uv run` (see `.mcp.json`). Dependencies managed by `pyproject.toml`
 - **auth.py** — OIDC/Basic auth with token caching, endpoint discovery via `eis.json`
 - **pkce.py** — PKCE browser-based OAuth flow
 - **records_api.py** — HTTP client wrapping `/gateway/api/records/{query,mutate}`
+- **actuator_api.py** — HTTP client & summarizers for Spring Boot Admin (`/gateway/eapps/admin`) and Spring Boot Actuator (`/management`) endpoints
 
 Used by both the MCP server and remaining skill scripts (citeck-auth).
 
@@ -72,6 +77,7 @@ Skills under `skills/`:
 
 - `citeck-auth` — PKCE browser flow, runs Python scripts using the client shell tool
 - `citeck-ask-docs` — answers Citeck platform questions via `search_docs` with citations
+- `citeck-actuator` — inspects and diagnoses microservices via Spring Boot Admin & Actuator (`actuator_*` MCP tools)
 - `citeck-changes-to-task` — workflow skill using MCP tools
 - `citeck-changes-to-task-md` — generates task.md, uses git and file writing (no MCP)
 - `citeck-test-feature` — guide + scaffolder for feature acceptance testing; `references/` (durable methodology), `examples/` (profile), `templates/` (generated plan), `scripts/` (fixture generators). Uses Citeck MCP + available Playwright MCP or browser tools + scripted HTTP

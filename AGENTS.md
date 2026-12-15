@@ -1,6 +1,6 @@
 # Citeck tools
 
-This repository packages one Python MCP server and five shared skills for local Claude Code
+This repository packages one Python MCP server and shared skills for local Claude Code
 and Codex CLI. Read `CLAUDE.md` for architecture and testing conventions.
 
 - Server and shared libraries: `plugins/citeck/servers/`, `plugins/citeck/lib/`.

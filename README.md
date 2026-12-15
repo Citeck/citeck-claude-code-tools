@@ -39,6 +39,14 @@ Beyond creation, the plugin provides full issue lifecycle tools:
 
 Run `/citeck:citeck-ask-docs <question>` to query the Citeck ECOS documentation via RAG. The assistant searches `citeck-docs` semantically and synthesizes a grounded answer with citations — no need to open the docs site manually. Works for platform concepts, configuration, and APIs.
 
+### Spring Boot Actuator & microservice diagnostics
+
+Run `/citeck:citeck-actuator` (or ask about a stand/service) to inspect microservices through Spring Boot Admin (`/gateway/eapps/admin`) and Actuator (`/management`):
+- **Stand overview & health**: list all registered apps, versions, replicas, UP/DOWN component details, and git/build info
+- **Load & performance**: one-call CPU, JVM heap/GC, threads, HTTP latency, DB pool, and ECOS metrics snapshot, plus `threaddump` deadlock/blocked-thread analysis
+- **Logs & runtime log levels**: tail and stack-trace-aware grep on `/actuator/logfile` (via HTTP `Range`), inspect loggers, and temporarily adjust log levels (with explicit confirmation and reset reminder)
+- **Configuration & internals**: query `/env` and `/configprops` (showing non-sensitive values on `ecos-webapp-lib-spring` >= 3.40.2 while keeping secrets masked), plus `caches`, `scheduledtasks`, `mappings`, and `conditions`
+
 ## Installation
 
 ### Prerequisites
@@ -75,7 +83,7 @@ to those same resources, because Pi's Git installer does not select subdirectori
 Installing the repository root locally is also supported; choose either the root
 or the nested package, not both, to avoid duplicate registration.
 
-Restart Pi or run `/reload`. The package loads the existing five skills and
+Restart Pi or run `/reload`. The package loads the shared skills and
 registers the existing Python MCP server automatically; no manual `mcp.json`
 entry or separate MCP adapter is required. In a trusted project, `pi install -l`
 can be used for project-scoped installation instead of a personal install.
@@ -83,6 +91,7 @@ can be used for project-scoped installation instead of a personal install.
 ```text
 /skill:citeck-auth
 /skill:citeck-ask-docs Как настроить тип данных?
+/skill:citeck-actuator
 /skill:citeck-changes-to-task-md
 /skill:citeck-changes-to-task
 /skill:citeck-test-feature

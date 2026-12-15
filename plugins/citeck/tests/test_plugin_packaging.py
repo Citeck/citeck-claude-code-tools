@@ -29,7 +29,7 @@ def test_manifests_and_marketplaces():
             assert value.startswith("./") and ".." not in Path(value).parts
             assert (PLUGIN / value).exists()
         skills = list((PLUGIN / manifest["skills"]).glob("*/SKILL.md"))
-        assert len(skills) == 6
+        assert len(skills) == 7
         servers = json.loads((PLUGIN / manifest["mcpServers"]).read_text())["mcpServers"]
         assert set(servers) == {"citeck"}
     for folder in (".claude-plugin", ".agents/plugins"):
@@ -93,7 +93,10 @@ async def test_relocated_server_and_resources(tmp_path, use_config_override):
     async with Client(transport) as client:
         names = {tool.name for tool in await client.list_tools()}
         assert {"ping", "search_docs", "preview_issue", "create_issue", "reauthenticate",
-                "bpmn_validate", "bpmn_layout", "deploy_app"} <= names
+                "bpmn_validate", "bpmn_layout", "deploy_app",
+                "actuator_list_apps", "actuator_health", "actuator_metrics",
+                "actuator_env", "actuator_logfile", "actuator_loggers",
+                "actuator_set_logger", "actuator_threaddump", "actuator_inspect"} <= names
         assert (await client.call_tool("ping", {})).data == {"ok": True}
         profiles = (await client.call_tool("list_profiles", {})).data
         assert profiles["ok"] is True

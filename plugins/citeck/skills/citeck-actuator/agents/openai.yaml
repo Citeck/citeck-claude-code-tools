@@ -1,0 +1,3 @@
+interface:
+  display_name: "Citeck: Actuator"
+  short_description: "Inspect Citeck microservices via Spring Boot Admin & Actuator: health, metrics, logs, loggers, env, threaddump"
